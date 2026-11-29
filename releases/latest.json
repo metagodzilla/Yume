@@ -2,6 +2,6 @@
   "version": "1.5.18",
   "versionCode": 33,
   "apkUrl": "https://github.com/metagodzilla/Yume/releases/download/v1.5.18/yume-1.5.18.apk",
-  "sha256": "ac6e1fff485b4990d3dd8165ee48291989a66d901960b25c83be7b4cf77d581d",
+  "sha256": "686d50df766815c6d1f15c756490a5f2badcedbe2bd593ee0d64425294cc1ad8",
   "notes": "Fixes a Salad start that can sit at Downloading server software 0%. Auto-moves a stuck machine after 20 minutes, turns the session cap on by default, and adds Cancel on the Starting screen."
 }
