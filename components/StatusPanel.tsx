@@ -587,17 +587,20 @@ export function StatusPanel({ preview = '' }: { preview?: string }) {
           <Pressable testID="stop-server" disabled={!stopEnabled} style={[styles.white, !stopEnabled && styles.disabled]} onPress={() => void stopCloud('stop')}>
             <Text style={styles.whiteText}>{shownPhase === 'stopping' ? 'Stopping...' : 'Stop cloud'}</Text>
           </Pressable>
+          {shownPhase === 'starting' ? (
+            <Pressable testID="cancel-start" style={styles.white} onPress={() => void stopCloud('stop')}>
+              <Text style={styles.whiteText}>Cancel</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             testID="check-cloud"
             accessibilityRole="button"
+            accessibilityState={{ busy: checking, disabled: checking }}
             style={styles.white}
-            onPressIn={() => {
+            onPress={() => {
               if (checking) return;
-              setChecking(true);
-              setCheckNote('Checking the cloud...');
-              setCloudRows([]);
+              onCheck();
             }}
-            onPress={onCheck}
           >
             {checking ? <ActivityIndicator testID="check-spinner" color="#161616" /> : null}
             <Text style={styles.whiteText}>{checking ? 'Checking...' : 'CHECK'}</Text>
@@ -726,7 +729,7 @@ export function StatusPanel({ preview = '' }: { preview?: string }) {
           <TextInput
             testID="session-cap"
             value={String(studio.settings.spendCap)}
-            onChangeText={(value) => void studio.updateSettings({ spendCap: Number(value) || 0 })}
+            onChangeText={(value) => void studio.updateSettings({ spendCap: Number(value) || 0, spendCapChosen: true })}
             keyboardType="decimal-pad"
             style={styles.input}
           />

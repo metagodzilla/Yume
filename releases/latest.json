@@ -1,7 +1,7 @@
 {
-  "version": "1.5.17",
-  "versionCode": 32,
-  "apkUrl": "",
-  "sha256": "",
-  "notes": "Salad setup wizard. apkUrl stays empty until a release signed with the existing keystore is uploaded. The phone will not offer this update until both the address and checksum are filled in."
+  "version": "1.5.18",
+  "versionCode": 33,
+  "apkUrl": "https://github.com/metagodzilla/Yume/releases/download/v1.5.18/yume-1.5.18.apk",
+  "sha256": "ac6e1fff485b4990d3dd8165ee48291989a66d901960b25c83be7b4cf77d581d",
+  "notes": "Fixes a Salad start that can sit at Downloading server software 0%. Auto-moves a stuck machine after 20 minutes, turns the session cap on by default, and adds Cancel on the Starting screen."
 }

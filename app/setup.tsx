@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deployYumeGroup, ensureYumeProject, listGpuClasses, readContainerGroup, validateSaladKey } from '@/src/lib/cloudActions';
+import { changeContainerGroup, deployYumeGroup, ensureYumeProject, listGpuClasses, liveContainerGroup, readContainerGroup, validateSaladKey } from '@/src/lib/cloudActions';
 import { probe } from '@/src/lib/connection';
 import { addJob, finishJob, reportJob } from '@/src/lib/queuestore';
 import {
@@ -54,6 +54,8 @@ export default function SetupScreen() {
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState(shot === 'progress' ? 'Pulling the image' : 'Starting');
   const [progress, setProgress] = useState(shot === 'progress' ? 0.45 : 0.1);
+  const cancelled = useRef(false);
+  const startedCloud = useRef(false);
 
   useEffect(() => {
     if (shot) return;
@@ -130,6 +132,8 @@ export default function SetupScreen() {
       return;
     }
     const key = normalizeSaladKey(apiKey);
+    cancelled.current = false;
+    startedCloud.current = false;
     setBusy(true);
     setError(null);
     setStep('progress');
@@ -141,9 +145,14 @@ export default function SetupScreen() {
       const token = adminToken.trim() || mintAdminToken();
       await writeAdminToken(token);
       const deployment = await deployYumeGroup({ apiKey: key, organization, gpu, adminToken: token });
+      startedCloud.current = true;
       await writeCloudDeployment(deployment);
       let gateway = '';
       for (let attempt = 0; attempt < 160; attempt += 1) {
+        if (cancelled.current) {
+          reportJob(job.id, progress, 'Cancelled', 'failed');
+          return;
+        }
         const group = await readContainerGroup(key, deployment);
         const status = groupStatusOf(group);
         gateway = gatewayFromGroup(group) || gateway;
@@ -178,6 +187,25 @@ export default function SetupScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function cancelDeploy() {
+    cancelled.current = true;
+    setBusy(false);
+    const key = normalizeSaladKey(apiKey);
+    if (key && startedCloud.current) {
+      try {
+        const deployment = { ...liveContainerGroup(), organization: organization || liveContainerGroup().organization };
+        await changeContainerGroup({ apiKey: key, deployment, action: 'stop' });
+      } catch {
+        // The group may never have started. Still leave the Starting screen.
+      }
+    }
+    startedCloud.current = false;
+    setPhase('Starting');
+    setProgress(0.1);
+    setError(null);
+    setStep('gpu');
   }
 
   return (
@@ -293,6 +321,9 @@ export default function SetupScreen() {
             <Text style={styles.body}>
               Pulling the image and downloading the model can take several minutes. You are billed while an instance is running. When it is ready, Yume saves the gateway URL and key, then runs Check cloud.
             </Text>
+            <Pressable testID="setup-cancel" style={styles.secondary} onPress={() => void cancelDeploy()}>
+              <Text style={styles.secondaryText}>{busy ? 'Cancel and stop cloud' : 'Back'}</Text>
+            </Pressable>
           </View>
         ) : null}
 

@@ -166,15 +166,17 @@ export type Settings = {
   hourlyRate: number;
   hourlyRateTouched: boolean;
   spendCap: number;
+  /** The person typed a session cap, including 0 for off. */
+  spendCapChosen?: boolean;
   autoResume: boolean;
   sourceMode: 'cloud' | 'phone' | 'auto';
   setupComplete: boolean;
   idleStopMinutes: number;
   lowPower: boolean;
   serverUpdateCheck: boolean;
-  /** Move a Salad machine that stops making progress. Off until turned on. */
+  /** Move a Salad machine that stops making progress. On unless turned off. */
   autoFixStuckCloud?: boolean;
-  /** The person chose the auto-fix setting. Older installs stay off. */
+  /** The person chose the auto-fix setting. Until then, new and existing installs stay on. */
   autoFixStuckChosen?: boolean;
   /** Draw on the phone while Salad is still starting. On unless turned off. */
   autoPhoneWhileCloud?: boolean;
@@ -227,14 +229,15 @@ export const DEFAULT_SETTINGS: Settings = {
   updateManifestUrl: '',
   hourlyRate: 0.13,
   hourlyRateTouched: false,
-  spendCap: 0,
+  spendCap: 2,
+  spendCapChosen: false,
   autoResume: true,
   sourceMode: 'auto',
   setupComplete: false,
   idleStopMinutes: 0,
   lowPower: false,
   serverUpdateCheck: true,
-  autoFixStuckCloud: false,
+  autoFixStuckCloud: true,
   autoFixStuckChosen: false,
   autoPhoneWhileCloud: true,
 };

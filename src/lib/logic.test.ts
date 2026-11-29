@@ -55,7 +55,7 @@ import { dropTiles, filterTiles, galleryTiles, reusePatch } from '@/src/lib/gall
 import type { Generation } from '@/src/lib/types';
 import { pullPercent, readSaladInstances, reallocateTarget } from '@/src/lib/saladCloud';
 import { logQueryBody, progressFromLogs, readLogEntries } from '@/src/lib/saladLogs';
-import { emptyCloudWatch, observeCloud, STUCK_QUIET_MS, STUCK_STATE_MS } from '@/src/lib/stuckCloud';
+import { ALLOC_STUCK_MS, emptyCloudWatch, observeCloud, STUCK_QUIET_MS, STUCK_STATE_MS } from '@/src/lib/stuckCloud';
 import { DEFAULT_SETTINGS } from '@/src/lib/types';
 import { fileLine, filesForPhase, formatReadyIn, overallEtaSeconds, softwareDetail } from '@/src/lib/startupEta';
 import { getCloudSnapshot, setCloudGate } from '@/src/lib/cloudGate';
@@ -505,14 +505,17 @@ assert(undone?.versions.length === 1 && undone.versions[0]?.id === 'a', 'undo di
 assert(undoVersion({ characterId: 'aoi', seed: 1, versions: [] }) === null, 'undo of an empty book should refuse');
 
 const container = buildYumeContainerGroup({ apiKey: 'salad-key', gpuClassId: 'gpu-4090' }) as {
-  container: { image: string; priority: string; environment_variables: Record<string, string>; resources: { gpu_classes: string[]; cpu: number; memory: number; storage_amount: number } };
+  priority: string;
+  container: { image: string; image_caching?: boolean; environment_variables: Record<string, string>; resources: { gpu_classes: string[]; cpu: number; memory: number; storage_amount: number; shm_size?: number } };
   networking: { port: number; auth: boolean };
   startup_probe: { http: { path: string } };
   readiness_probe: { http: { path: string } };
   liveness_probe: { http: { path: string } };
 };
 assert(container.container.image === 'ghcr.io/metagodzilla/yume-server:latest', 'deploy image');
-assert(container.container.priority === 'low' && container.networking.port === 8080 && container.networking.auth === true, 'deploy gateway');
+assert(!('priority' in container.container), 'priority must be on the group, not the container');
+assert(container.priority === 'low' && container.networking.port === 8080 && container.networking.auth === true, 'deploy gateway');
+assert(container.container.image_caching === true && container.container.resources.shm_size === 64, 'deploy caching and shm');
 assert(container.startup_probe.http.path === '/ready' && container.readiness_probe.http.path === '/ready' && container.liveness_probe.http.path === '/health', 'deploy probes');
 assert(container.container.environment_variables.HF_HOME === '/models' && container.container.environment_variables.YUME_MODEL_ID === 'cagliostrolab/animagine-xl-4.0', 'deploy model env');
 assert(container.container.environment_variables.YUME_MODEL_DIR === '/models' && !('CIVITAI_TOKEN' in container.container.environment_variables) && !('YUME_ADMIN_TOKEN' in container.container.environment_variables), 'model dir without civitai token');
@@ -531,7 +534,7 @@ assert(offer?.ref === 'server-v1.5.4' && newerServerRelease([{ tag_name: 'server
 assert(newerServerRelease([{ tag_name: 'server-v1.5.5', prerelease: true, assets: [{ name: 'yume-server-code.sha256', browser_download_url: 'https://example.test/sha' }] }, { tag_name: 'server-v1.5.4', assets: [{ name: 'yume-server-code.sha256', browser_download_url: 'https://example.test/live' }] }], '1.5.2')?.ref === 'server-v1.5.4', 'server update skips prerelease code');
 const updateCall = serverUpdateCall({ endpoint: 'https://cloud.example', adminToken: 'phone-token', gatewayKey: 'salad-key', ref: 'server-v1.5.4', sha256: 'abc' });
 assert(updateCall.url === 'https://cloud.example/admin/update' && updateCall.headers['X-Admin-Token'] === 'phone-token' && updateCall.body.includes('server-v1.5.4'), 'update call sends the admin token');
-assert(container.container.resources.cpu === 4 && container.container.resources.memory === 16384 && container.container.resources.storage_amount === 26843545600, 'deploy size');
+assert(container.container.resources.cpu === 4 && container.container.resources.memory === 24576 && container.container.resources.storage_amount === 53687091200, 'deploy size');
 const gpus = choicesFromGpuClasses({
   items: [
     { id: 'a', name: 'RTX 3090 (24 GB)', prices: [{ priority: 'low', price: '0.127' }] },
@@ -652,8 +655,14 @@ assert(logged.kind === 'ok' && !logged.autoMove, 'a fresh server log is progress
 const healthy = observeCloud(observeCloud(emptyCloudWatch(), { ...probeBlind, healthStatus: 200 }, true).watch, { ...probeBlind, now: STUCK_STATE_MS, healthStatus: 200 }, true);
 assert(healthy.kind === 'ok' && !healthy.autoMove, 'health 200 is progress even when Salad ready stays false');
 const creating = observeCloud(observeCloud(emptyCloudWatch(), { ...probeBlind, instanceState: 'creating', pullingPercent: null }, true).watch, { ...probeBlind, now: STUCK_QUIET_MS, instanceState: 'creating', pullingPercent: null }, true);
-assert(!creating.autoMove, 'creating does not auto-move');
-assert(DEFAULT_SETTINGS.autoFixStuckCloud === false, 'auto-fix stays off until it is turned on');
+assert(!creating.autoMove, 'creating does not auto-move after 10 minutes');
+const creatingLong = observeCloud(creating.watch, { ...probeBlind, now: ALLOC_STUCK_MS, instanceState: 'creating', pullingPercent: null, healthStatus: null }, true);
+assert(creatingLong.kind === 'stuck' && creatingLong.autoMove, 'creating with no pull progress auto-moves after 20 minutes');
+const allocating = observeCloud(observeCloud(emptyCloudWatch(), { now: 0, instanceState: 'allocating', pullingPercent: null, updateTime: 't', readyStatus: null, healthStatus: null, modelDone: null, startupMessage: '', active: true }, true).watch, { now: ALLOC_STUCK_MS, instanceState: 'allocating', pullingPercent: null, updateTime: 't', readyStatus: null, healthStatus: null, modelDone: null, startupMessage: '', active: true }, true);
+assert(allocating.kind === 'stuck' && allocating.autoMove && allocating.banner.includes('20 minutes'), 'allocating auto-moves after 20 minutes');
+const frozenPull = observeCloud(observeCloud(emptyCloudWatch(), { now: 0, instanceState: 'downloading', pullingPercent: 0, updateTime: 't', readyStatus: 503, healthStatus: null, modelDone: null, startupMessage: '', active: true }, true).watch, { now: STUCK_QUIET_MS, instanceState: 'downloading', pullingPercent: 0, updateTime: 't', readyStatus: 503, healthStatus: null, modelDone: null, startupMessage: '', active: true }, true);
+assert(frozenPull.kind === 'stuck' && frozenPull.autoMove, 'a pull frozen at 0% auto-moves after 10 quiet minutes');
+assert(DEFAULT_SETTINGS.autoFixStuckCloud === true && DEFAULT_SETTINGS.spendCap === 2, 'auto-fix and a $2 session cap are on by default');
 const loggedBytes = progressFromLogs(readLogEntries({
   items: [
     { time: '2026-11-25T19:27:00Z', text_log: 'checkpoint download WAI-illustrious-SDXL 2000000000/6946000000 bytes (29%) 12.50 MB/s' },

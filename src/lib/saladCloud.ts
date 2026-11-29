@@ -237,13 +237,15 @@ export function buildYumeContainerGroup(input: { apiKey: string; gpuClassId: str
   const adminToken = input.adminToken?.trim() ?? '';
   return {
     name: input.name ?? YUME_GROUP,
-    display_name: 'Yume',
+    display_name: 'Yume Server',
     autostart_policy: false,
     restart_policy: 'always',
     replicas: 1,
+    // Salad rejects unknown fields under container (e.g. priority). Priority belongs here.
+    priority: 'low',
     container: {
       image: input.image ?? YUME_IMAGE,
-      priority: 'low',
+      image_caching: true,
       environment_variables: {
         YUME_API_KEY: key,
         YUME_MODEL_ID: 'cagliostrolab/animagine-xl-4.0',
@@ -255,8 +257,9 @@ export function buildYumeContainerGroup(input: { apiKey: string; gpuClassId: str
       },
       resources: {
         cpu: 4,
-        memory: 16384,
-        storage_amount: 26843545600,
+        memory: 24576,
+        storage_amount: 53687091200,
+        shm_size: 64,
         gpu_classes: [input.gpuClassId],
       },
     },
@@ -267,6 +270,7 @@ export function buildYumeContainerGroup(input: { apiKey: string; gpuClassId: str
       load_balancer: 'least_number_of_connections',
       client_request_timeout: 100000,
       server_response_timeout: 100000,
+      single_connection_limit: false,
     },
     startup_probe: httpProbe('/ready', 600, 60, 10, 20),
     readiness_probe: httpProbe('/ready', 0, 10, 5, 3),

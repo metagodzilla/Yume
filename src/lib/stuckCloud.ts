@@ -2,6 +2,7 @@
 
 export const STUCK_QUIET_MS = 10 * 60 * 1000;
 export const STUCK_STATE_MS = 30 * 60 * 1000;
+export const ALLOC_STUCK_MS = 20 * 60 * 1000;
 export const SLOW_PERCENT_PER_MIN = 2;
 export const MAX_AUTO_MOVES = 3;
 
@@ -116,13 +117,20 @@ export function observeCloud(watch: CloudWatch, sample: CloudSample, autoFix: bo
   const running = state === 'running' || (state.includes('run') && !downloading);
   let kind: CloudWatchView['kind'] = 'ok';
   let reason: 'pull' | 'logs' | '' = '';
+  const stateAge = sample.now - next.stateSince;
+  const waitingForMachine = state.includes('allocat') || state === 'pending' || state === 'deploying' || state === 'unknown' || state === '';
+  const pullingOrCreating = downloading || state.includes('creat');
+  const pullNotMoving = !rate || rate.perMinute <= 0;
   if (downloading && sample.pullingPercent != null && pullQuiet >= STUCK_QUIET_MS) {
     kind = 'stuck';
     reason = 'pull';
   } else if (downloading && rate && rate.perMinute > 0 && rate.perMinute <= SLOW_PERCENT_PER_MIN) kind = 'slow';
-  else if (running && !healthUp && unreachable && logsQuiet && sample.now - next.stateSince >= STUCK_QUIET_MS) {
+  else if (running && !healthUp && unreachable && logsQuiet && stateAge >= STUCK_QUIET_MS) {
     kind = 'stuck';
     reason = 'logs';
+  } else if ((waitingForMachine || pullingOrCreating) && pullNotMoving && unreachable && stateAge >= ALLOC_STUCK_MS) {
+    kind = 'stuck';
+    reason = waitingForMachine ? 'alloc' : 'pull';
   }
   const episode = `${state}|${reason}|${next.pullSince}|${lastLogAt ?? ''}`;
   const autoMove = kind === 'stuck' && autoFix && next.autoMoves < MAX_AUTO_MOVES && next.movedFor !== episode;
@@ -132,7 +140,9 @@ export function observeCloud(watch: CloudWatch, sample: CloudSample, autoFix: bo
         ? 'Stuck on a bad Salad machine. Automatic moves are paused for this session.'
         : reason === 'logs'
           ? 'Stuck on a bad Salad machine. No server logs for 10 minutes, and the server is not answering.'
-          : 'Stuck on a bad Salad machine. The image download has not moved for 10 minutes.'
+          : reason === 'alloc'
+            ? 'Stuck finding a machine for 20 minutes. Yume will try a different one.'
+            : 'Stuck on a bad Salad machine. The image download has not moved.'
       : kind === 'slow'
         ? 'Slow machine. The server software is still downloading. You can move to a new machine.'
         : '';

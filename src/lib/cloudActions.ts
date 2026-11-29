@@ -80,7 +80,14 @@ export async function deployYumeGroup(input: {
       fetchImpl: input.fetchImpl,
     });
   } catch (error) {
-    if (!(error instanceof SaladApiError) || error.status !== 409) throw error;
+    // Salad often returns 400 (not 409) when yume-server already exists in project default.
+    const conflict = error instanceof SaladApiError && (error.status === 409 || error.status === 400);
+    if (!conflict) throw error;
+    try {
+      await readContainerGroup(input.apiKey, deployment, input.fetchImpl);
+    } catch {
+      throw error;
+    }
   }
   try {
     await saladRequest({ apiKey: input.apiKey, path: `${groupPath(deployment)}/start`, method: 'POST', fetchImpl: input.fetchImpl });

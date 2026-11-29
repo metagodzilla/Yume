@@ -186,7 +186,11 @@ export async function loadSettings(): Promise<Settings> {
     seed: clampRange(settings.seed, 0, 2_147_483_647, 1),
     hourlyRateTouched: settings.hourlyRateTouched === true,
     autoFixStuckChosen: settings.autoFixStuckChosen === true,
-    autoFixStuckCloud: settings.autoFixStuckChosen === true && settings.autoFixStuckCloud === true,
+    autoFixStuckCloud: settings.autoFixStuckChosen === true ? settings.autoFixStuckCloud === true : true,
+    spendCapChosen: settings.spendCapChosen === true || (typeof settings.spendCap === 'number' && settings.spendCap > 0),
+    spendCap: settings.spendCapChosen === true || (typeof settings.spendCap === 'number' && settings.spendCap > 0)
+      ? clampRange(settings.spendCap, 0, 10_000, 0)
+      : DEFAULT_SETTINGS.spendCap,
     autoPhoneWhileCloud: settings.autoPhoneWhileCloud !== false,
   };
 }
