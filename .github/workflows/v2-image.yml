@@ -40,16 +40,7 @@ jobs:
         run: |
           set -eu
           image=ghcr.io/metagodzilla/yume-server:v2-m0.1
-          docker run --rm --entrypoint python "$image" -c 'import os, tempfile
-from triton.runtime.build import _build
-cc = os.environ.get("CC")
-if cc != "gcc":
-    raise SystemExit("CC must be gcc, got %r" % (cc,))
-with tempfile.TemporaryDirectory() as d:
-    src = os.path.join(d, "cuda_utils.c")
-    open(src, "w").write("int yume_cuda_utils_probe(void){return 1;}\n")
-    so = _build("cuda_utils", src, d, [], [], [])
-print("cuda_utils compiled", so)'
+          docker run --rm --entrypoint python "$image" -c 'import os,tempfile; from triton.runtime.build import _build; cc=os.environ.get("CC"); assert cc=="gcc", cc; d=tempfile.mkdtemp(); src=os.path.join(d,"cuda_utils.c"); open(src,"w").write("int yume_cuda_utils_probe(void){return 1;}\n"); so=_build("cuda_utils", src, d, [], [], []); print("cuda_utils compiled", so)'
           docker rm -f comfy-cpu >/dev/null 2>&1 || true
           docker run -d --name comfy-cpu --entrypoint python \
             "$image" \
