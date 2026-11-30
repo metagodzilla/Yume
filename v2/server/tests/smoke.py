@@ -23,6 +23,7 @@ os.environ.setdefault("YUME_MOCK_STEP_S", "0.05")
 
 from fastapi.testclient import TestClient
 
+from yume_v2.auth import outbound_headers
 from yume_v2.config import MOMO_SHA256, MOMO_TRIGGERS, MOMO_VERSION_ID, MOMO_WEIGHT, NEGATIVE, PHASH_MAX, QUALITY, WAI_FILENAME, WAI_SHA256, WAI_VERSION_ID
 from yume_v2.engine import MockEngine
 from yume_v2.imageutil import close_enough, hash_distance, not_blank
@@ -35,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _headers() -> dict[str, str]:
-    return {"X-Api-Key": os.environ.get("YUME_API_KEY", "test-key")}
+    return outbound_headers()
 
 
 def _wait(read, job_id: str) -> dict:

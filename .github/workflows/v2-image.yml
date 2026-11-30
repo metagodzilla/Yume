@@ -30,9 +30,36 @@ jobs:
           context: v2
           file: v2/server/Dockerfile
           push: true
-          tags: ghcr.io/metagodzilla/yume-server:v2-m0
+          tags: ghcr.io/metagodzilla/yume-server:v2-m0.1
+          load: true
+          provenance: false
+          sbom: false
       - name: Record the image digest
         run: echo "digest=${{ steps.build.outputs.digest }}"
+      - name: ComfyUI must import and listen on CPU
+        run: |
+          set -eu
+          docker rm -f comfy-cpu >/dev/null 2>&1 || true
+          docker run -d --name comfy-cpu --entrypoint python \
+            ghcr.io/metagodzilla/yume-server:v2-m0.1 \
+            /opt/ComfyUI/main.py --cpu --listen 127.0.0.1 --port 8188 --disable-auto-launch
+          for _ in $(seq 1 36); do
+            if ! docker ps --format '{{.Names}}' | grep -q '^comfy-cpu$'; then
+              echo "ComfyUI exited during import"
+              docker logs comfy-cpu
+              exit 1
+            fi
+            if docker logs comfy-cpu 2>&1 | grep -Eq "Starting server|To see the GUI"; then
+              echo "ComfyUI is up"
+              docker logs comfy-cpu
+              docker rm -f comfy-cpu >/dev/null
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "ComfyUI did not start"
+          docker logs comfy-cpu
+          exit 1
       - name: Make the GHCR package public
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

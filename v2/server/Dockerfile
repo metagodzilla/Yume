@@ -1,5 +1,5 @@
 # Seeyee Anime Studio conductor + pinned ComfyUI.
-# Build from v2/:  docker build -f server/Dockerfile -t ghcr.io/metagodzilla/yume-server:v2-m0 .
+# Build from v2/:  docker build -f server/Dockerfile -t ghcr.io/metagodzilla/yume-server:v2-m0.1 .
 FROM python:3.11-slim-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
@@ -15,6 +15,12 @@ RUN git init /opt/ComfyUI \
     && git -C /opt/ComfyUI checkout FETCH_HEAD \
     && pip install --no-cache-dir -r /opt/ComfyUI/requirements.txt \
     && pip install --no-cache-dir --force-reinstall torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128
+
+# Triton compiles cuda_utils on import. The slim base has no gcc, so ComfyUI died
+# two seconds after boot on Salad. Keep the compiler in the runtime image.
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential python3-dev && rm -rf /var/lib/apt/lists/*
+ENV CC=gcc \
+    CXX=g++
 
 WORKDIR /app
 COPY server/requirements.txt /app/requirements.txt

@@ -9,6 +9,7 @@ os.environ["YUME_MOCK_STEP_S"] = "0"
 
 from fastapi.testclient import TestClient
 
+from yume_v2.auth import outbound_headers
 from yume_v2.config import WAI_FILENAME, WAI_SHA256, WAI_VERSION_ID
 from yume_v2.engine import MockEngine
 from yume_v2.main import create_app
@@ -22,6 +23,18 @@ def _client(tmp_path: Path) -> TestClient:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"wai")
     return TestClient(create_app(MockEngine(), cache))
+
+
+def test_smoke_can_pass_the_salad_gateway_without_logging_keys(monkeypatch) -> None:
+    monkeypatch.setenv("YUME_API_KEY", "app-secret")
+    monkeypatch.delenv("SALAD_GATEWAY_KEY", raising=False)
+    assert outbound_headers() == {"X-Api-Key": "app-secret"}
+    monkeypatch.setenv("SALAD_GATEWAY_KEY", "gateway-secret")
+    headers = outbound_headers()
+    assert headers["X-Api-Key"] == "app-secret"
+    assert headers["Salad-Api-Key"] == "gateway-secret"
+    logged = " ".join(headers)
+    assert "app-secret" not in logged and "gateway-secret" not in logged
 
 
 def test_jobs_need_a_key_and_health_reports_the_checkpoint(tmp_path: Path) -> None:

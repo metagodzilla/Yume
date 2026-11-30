@@ -6,7 +6,7 @@ Milestone 0 is the conductor API and a pinned ComfyUI image. The phone UI is the
 
 ## Server image
 
-`ghcr.io/metagodzilla/yume-server:v2-m0`
+`ghcr.io/metagodzilla/yume-server:v2-m0.1` (the earlier `v2-m0` tag has no C compiler and is left unchanged)
 
 ComfyUI is pinned to `a277b5bf213e8a44fa34817b7770b54f86ef4cea` (`v0.46.0`). PyTorch is the CUDA 12.8 build (`2.7.1+cu128`).
 
@@ -33,8 +33,10 @@ Jobs (`POST /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`) require the API 
 From `v2/server`, with the repo's Python packages installed:
 
 ```bash
-YUME_BASE_URL='https://YOUR-GATEWAY' YUME_API_KEY='the same key' python tests/smoke.py
+YUME_BASE_URL='https://YOUR-GATEWAY' YUME_API_KEY='the app key' SALAD_GATEWAY_KEY='the gateway key' python3 tests/smoke.py
 ```
+
+`SALAD_GATEWAY_KEY` is only for the smoke client. It is sent as `Salad-Api-Key` and is not logged. `YUME_API_KEY` is still sent as `X-Api-Key`.
 
 Optional: `MOMO_LORA_VERSION_ID`, `MOMO_LORA_SHA256`, `MOMO_LORA_TRIGGERS`. The old server catalog has no real Momo record (only test fixture versionId 7701). `YUME_REFERENCE_A` is a PNG from a previous run on the same GPU class. `YUME_PHASH_MAX` (default 4), `YUME_MEAN_MIN` (20), `YUME_MEAN_MAX` (235), and `YUME_STD_MIN` (15) are the starting thresholds.
 
