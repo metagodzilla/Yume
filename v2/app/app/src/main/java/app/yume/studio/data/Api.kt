@@ -25,7 +25,6 @@ data class RemoteJob(
     val seed: Int,
     val error: String?,
     val etaSeconds: Int?,
-    val imageBase64: String?,
     val parameters: String,
 )
 
@@ -35,6 +34,10 @@ class StudioApi {
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
+        .build()
+    private val images = client.newBuilder()
+        .callTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
     fun health(baseUrl: String, apiKey: String): HealthReport {
@@ -66,9 +69,20 @@ class StudioApi {
             seed = body.optInt("seed"),
             error = body.optString("error").ifBlank { null },
             etaSeconds = if (body.isNull("eta_seconds")) null else body.optInt("eta_seconds"),
-            imageBase64 = body.optString("image_base64").ifBlank { null },
             parameters = body.optString("parameters"),
         )
+    }
+
+    fun imagePng(baseUrl: String, apiKey: String, id: String): ByteArray {
+        val request = Request.Builder().url(join(baseUrl, "/jobs/$id/image")).headers(apiKey).get().build()
+        images.newCall(request).execute().use { response ->
+            val bytes = response.body?.bytes() ?: byteArrayOf()
+            if (!response.isSuccessful) {
+                val detail = runCatching { org.json.JSONObject(bytes.toString(Charsets.UTF_8)).optString("detail") }.getOrDefault("")
+                throw IllegalStateException(detail.ifBlank { "The picture download returned HTTP ${response.code}." })
+            }
+            return bytes
+        }
     }
 
     fun cancel(baseUrl: String, apiKey: String, id: String) {

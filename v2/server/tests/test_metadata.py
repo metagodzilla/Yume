@@ -13,7 +13,7 @@ def test_parameters_round_trip_through_the_png() -> None:
         width=896,
         height=1152,
         model_sha256=WAI_SHA256,
-        loras=[{"name": "Momo", "sha256": "abcdef1234567890", "versionId": 7701, "weight": 0.8}],
+        loras=[{"name": "Momo", "sha256": "2646676879EC125B9C9B335196B62DCE9052CFDB29408F94B0E310C0F594F1A1", "versionId": 2319045, "weight": 0.8}],
     )
     png = embed_parameters(solid_png(32, 32, 12345), text)
     parsed = parse_parameters(read_parameters(png))
@@ -24,7 +24,7 @@ def test_parameters_round_trip_through_the_png() -> None:
     assert parsed["width"] == 896 and parsed["height"] == 1152
     assert parsed["clip_skip"] == 2
     assert parsed["model_hash"] == WAI_SHA256[:10].lower()
-    assert "2883731" in text and "7701" in text
+    assert "2883731" in text and "2319045" in text
     assert close_enough(png, embed_parameters(solid_png(32, 32, 12345), text))
     ok, mean, std = not_blank(solid_png(64, 64, 12345))
     assert ok, (mean, std)

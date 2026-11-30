@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from yume_v2.auth import require_key
@@ -24,6 +25,7 @@ class LoraIn(BaseModel):
     triggers: str = ""
     versionId: int | None = None
     sha256: str = ""
+    minor: bool = False
 
 
 class JobIn(BaseModel):
@@ -110,6 +112,17 @@ def create_app(engine: Engine | None = None, cache: ModelCache | None = None) ->
             return service.view(job_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="No job with that id.") from exc
+
+    @app.get("/jobs/{job_id}/image")
+    def read_image(job_id: str, request: Request) -> Response:
+        require_key(request)
+        try:
+            png = service.image(job_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="No job with that id.") from exc
+        except LookupError as exc:
+            raise HTTPException(status_code=409, detail=f"The picture is not ready ({exc}).") from exc
+        return Response(content=png, media_type="image/png")
 
     @app.post("/jobs/{job_id}/cancel")
     def cancel_job(job_id: str, request: Request) -> dict[str, Any]:

@@ -116,7 +116,7 @@ class ModelCache:
     def ensure(self, version_id: int, sha256: str, filename: str, kind: str) -> tuple[Path, int]:
         path = self.path_for(version_id, sha256, filename, kind)
         if path.is_file() and path.stat().st_size > 0:
-            _LOG.info("cache hit versionId=%s kind=%s", version_id, kind)
+            _LOG.info("cache hit versionId=%s bytes_downloaded=0", version_id)
             return path, 0
         priority = 0 if kind == "checkpoint" else 1
 
@@ -164,6 +164,7 @@ class ModelCache:
             raise RuntimeError(f"Download hash for versionId {version_id} does not match Civitai.")
         partial.replace(dest)
         self.bytes_downloaded += written
+        _LOG.info("download versionId=%s bytes_downloaded=%s", version_id, written)
         return written
 
 

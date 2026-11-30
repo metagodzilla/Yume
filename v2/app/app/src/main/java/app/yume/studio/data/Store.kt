@@ -3,7 +3,6 @@ package app.yume.studio.data
 import android.app.Application
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -175,11 +174,16 @@ class StudioModel(app: Application) : AndroidViewModel(app) {
                     val index = queue.indexOfFirst { it.id == card.id }
                     if (index >= 0) queue[index] = card.copy()
                     revision += 1
-                    if (remote.status == "done" && remote.imageBase64 != null && gallery.none { it.id == remote.id }) {
-                        val bytes = Base64.decode(remote.imageBase64, Base64.DEFAULT)
-                        val file = File(pictures, "${remote.id}.png")
-                        file.writeBytes(bytes)
-                        gallery.add(0, GalleryShot(remote.id, file.absolutePath, remote.seed, remote.parameters, prompt, clothes, extra, quality, negative, false))
+                    if (remote.status == "done" && gallery.none { it.id == remote.id }) {
+                        val bytes = runCatching { api.imagePng(serverUrl, apiKey, remote.id) }.getOrElse { caught ->
+                            card.error = caught.message ?: "The picture could not be downloaded."
+                            null
+                        }
+                        if (bytes != null) {
+                            val file = File(pictures, "${remote.id}.png")
+                            file.writeBytes(bytes)
+                            gallery.add(0, GalleryShot(remote.id, file.absolutePath, remote.seed, remote.parameters, prompt, clothes, extra, quality, negative, false))
+                        }
                     }
                 }
                 delay(1000)

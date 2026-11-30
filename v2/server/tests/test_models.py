@@ -26,6 +26,9 @@ class FakeResponse:
 
 
 def test_download_checks_the_hash_and_a_warm_file_fetches_nothing(tmp_path: Path, caplog, monkeypatch) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
     body = b"hello-weight"
     digest = hashlib.sha256(body).hexdigest()
 
@@ -40,11 +43,15 @@ def test_download_checks_the_hash_and_a_warm_file_fetches_nothing(tmp_path: Path
     again, second = cache.ensure(5, digest, "momo.safetensors", "lora")
     assert again == path and second == 0
     assert "secret-token" not in caplog.text
+    assert f"download versionId=5 bytes_downloaded={len(body)}" in caplog.text
+    assert "cache hit versionId=5 bytes_downloaded=0" in caplog.text
 
 
 def test_token_is_not_logged_and_warm_cache_downloads_zero_bytes(tmp_path: Path, caplog) -> None:
+    import logging
     import os
 
+    caplog.set_level(logging.INFO)
     os.environ["CIVITAI_TOKEN"] = "secret-token"
     assert "secret-token" not in redact("download ?token=secret-token")
     cache = ModelCache(tmp_path)
@@ -53,6 +60,7 @@ def test_token_is_not_logged_and_warm_cache_downloads_zero_bytes(tmp_path: Path,
     found, written = cache.ensure(2883731, "abc", "wai.safetensors", "checkpoint")
     assert found == path and written == 0
     assert "secret-token" not in caplog.text
+    assert "cache hit versionId=2883731 bytes_downloaded=0" in caplog.text
 
 
 def test_checkpoint_is_ahead_of_waiting_loras_and_only_two_run() -> None:

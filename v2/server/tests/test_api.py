@@ -1,4 +1,3 @@
-import base64
 import os
 import time
 from pathlib import Path
@@ -73,8 +72,9 @@ def test_a_job_embeds_settings_and_the_same_seed_matches(tmp_path: Path) -> None
     second = _wait(client, client.post("/jobs", headers=headers, json=payload).json()["id"], headers)
     assert first["status"] == "done" and second["status"] == "done"
     assert first["seed"] == 12345
-    left = base64.b64decode(first["image_base64"])
-    right = base64.b64decode(second["image_base64"])
+    assert "image_base64" not in first
+    left = client.get(f"/jobs/{first['id']}/image", headers=headers).content
+    right = client.get(f"/jobs/{second['id']}/image", headers=headers).content
     assert read_parameters(left) == first["parameters"]
     assert left == right
     assert "masterpiece, best quality, amazing quality" in first["parameters"]
@@ -101,3 +101,23 @@ def test_cancel_frees_the_queue(tmp_path: Path, monkeypatch) -> None:
     assert time.time() - cancelled_at < 2
     follow = _wait(client, client.post("/jobs", headers=headers, json={"prompt": "1girl", "steps": 1, "seed": 2, "width": 32, "height": 32}).json()["id"], headers)
     assert follow["status"] == "done"
+
+
+def test_cancel_of_a_finished_job_returns_the_state(tmp_path: Path) -> None:
+    client = _client(tmp_path)
+    headers = {"X-Api-Key": "test-key"}
+    done = _wait(client, client.post("/jobs", headers=headers, json={"prompt": "1girl", "steps": 1, "seed": 3, "width": 32, "height": 32}).json()["id"], headers)
+    assert done["status"] == "done"
+    assert "image_base64" not in done
+    started = time.time()
+    cancelled = client.post(f"/jobs/{done['id']}/cancel", headers=headers)
+    assert time.time() - started < 1
+    assert cancelled.status_code == 200
+    body = cancelled.json()
+    assert body["status"] == "done"
+    assert body["detail"] == "The job is already done."
+    assert "image_base64" not in body
+    image = client.get(f"/jobs/{done['id']}/image", headers=headers)
+    assert image.status_code == 200
+    assert image.headers["content-type"].startswith("image/png")
+    assert image.content[:8] == b"\x89PNG\r\n\x1a\n"

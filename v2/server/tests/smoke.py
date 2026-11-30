@@ -8,7 +8,6 @@ Thresholds are starting values (YUME_PHASH_MAX, YUME_MEAN_MIN, YUME_MEAN_MAX, YU
 
 from __future__ import annotations
 
-import base64
 import os
 import sys
 import tempfile
@@ -24,7 +23,19 @@ os.environ.setdefault("YUME_MOCK_STEP_S", "0.05")
 from fastapi.testclient import TestClient
 
 from yume_v2.auth import outbound_headers
-from yume_v2.config import MOMO_SHA256, MOMO_TRIGGERS, MOMO_VERSION_ID, MOMO_WEIGHT, NEGATIVE, PHASH_MAX, QUALITY, WAI_FILENAME, WAI_SHA256, WAI_VERSION_ID
+from yume_v2.config import (
+    MOMO_FILENAME,
+    MOMO_SHA256,
+    MOMO_TRIGGERS,
+    MOMO_VERSION_ID,
+    MOMO_WEIGHT,
+    NEGATIVE,
+    PHASH_MAX,
+    QUALITY,
+    WAI_FILENAME,
+    WAI_SHA256,
+    WAI_VERSION_ID,
+)
 from yume_v2.engine import MockEngine
 from yume_v2.imageutil import close_enough, hash_distance, not_blank
 from yume_v2.main import create_app
@@ -49,8 +60,23 @@ def _wait(read, job_id: str) -> dict:
     return view
 
 
-def _png(view: dict) -> bytes:
-    return base64.b64decode(view["image_base64"])
+def _momo_lora() -> dict:
+    return {
+        "name": "Momo",
+        "filename": MOMO_FILENAME,
+        "weight": MOMO_WEIGHT,
+        "triggers": MOMO_TRIGGERS,
+        "versionId": int(MOMO_VERSION_ID),
+        "sha256": MOMO_SHA256,
+        "minor": True,
+    }
+
+
+def _png(client, job_id: str, headers: dict[str, str]) -> bytes:
+    response = client.get(f"/jobs/{job_id}/image", headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.content[:8] == b"\x89PNG\r\n\x1a\n"
+    return response.content
 
 
 def run_mock() -> None:
@@ -76,24 +102,24 @@ def run_mock() -> None:
     first = _wait(read, client.post("/jobs", headers=headers, json=payload).json()["id"])
     second = _wait(read, client.post("/jobs", headers=headers, json=payload).json()["id"])
     assert first["status"] == "done" and second["status"] == "done", (first, second)
-    png_a = _png(first)
+    assert "image_base64" not in first
+    png_a = _png(client, first["id"], headers)
     parsed = parse_parameters(read_parameters(png_a))
     assert parsed["seed"] == 12345 and parsed["sampler"] == "Euler a" and parsed["cfg"] == 5.5
     assert QUALITY in parsed["positive"] and parsed["negative"] == NEGATIVE
-    assert close_enough(png_a, _png(second), PHASH_MAX), hash_distance(png_a, _png(second))
+    assert close_enough(png_a, _png(client, second["id"], headers), PHASH_MAX), hash_distance(png_a, _png(client, second["id"], headers))
     ok, mean, std = not_blank(png_a)
     assert ok, (mean, std)
     if MOMO_VERSION_ID:
-        lora = {"name": "Momo", "filename": "momo.safetensors", "weight": MOMO_WEIGHT, "triggers": MOMO_TRIGGERS, "versionId": int(MOMO_VERSION_ID), "sha256": MOMO_SHA256 or "0" * 64}
-        if MOMO_SHA256:
-            lora_path = cache.path_for(int(MOMO_VERSION_ID), MOMO_SHA256, "momo.safetensors", "lora")
-            lora_path.parent.mkdir(parents=True, exist_ok=True)
-            lora_path.write_bytes(b"momo")
+        lora = _momo_lora()
+        lora_path = cache.path_for(int(MOMO_VERSION_ID), MOMO_SHA256, MOMO_FILENAME, "lora")
+        lora_path.parent.mkdir(parents=True, exist_ok=True)
+        lora_path.write_bytes(b"momo")
         run_b = _wait(read, client.post("/jobs", headers=headers, json={**payload, "loras": [lora]}).json()["id"])
         assert run_b["status"] == "done", run_b
         assert MOMO_TRIGGERS in run_b["parameters"]
     else:
-        print("Run B skipped: the old server catalog has no real Momo versionId. Set MOMO_LORA_VERSION_ID.")
+        print("Run B skipped: MOMO_LORA_VERSION_ID is empty.")
     os.environ["YUME_MOCK_STEP_S"] = "0.05"
     long = client.post("/jobs", headers=headers, json={**payload, "steps": 60, "seed": 7}).json()
     while read(long["id"])["step"] < 5:
@@ -117,20 +143,39 @@ def run_mock() -> None:
 
 def run_live(base: str) -> None:
     import json
+    import urllib.error
     import urllib.request
 
     headers = _headers()
     root = base.rstrip("/")
 
-    def request(method: str, path: str, payload: dict | None = None, timeout: int = 60) -> dict:
+    def request(method: str, path: str, payload: dict | None = None, timeout: int = 20) -> dict:
         data = None if payload is None else json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(root + path, data=data, method=method, headers={**headers, "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as response:
-            raw = response.read().decode("utf-8")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                raw = response.read().decode("utf-8")
+        except TimeoutError as exc:
+            raise AssertionError(f"{method} {path} timed out after {timeout}s") from exc
+        except urllib.error.URLError as exc:
+            raise AssertionError(f"{method} {path} failed after {timeout}s: {exc}") from exc
         return json.loads(raw) if raw else {}
 
     def read(job_id: str) -> dict:
-        return request("GET", f"/jobs/{job_id}")
+        return request("GET", f"/jobs/{job_id}", timeout=20)
+
+    def png(job_id: str) -> bytes:
+        req = urllib.request.Request(root + f"/jobs/{job_id}/image", headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as response:
+                body = response.read()
+        except TimeoutError as exc:
+            raise AssertionError(f"GET /jobs/{job_id}/image timed out after 60s") from exc
+        except urllib.error.URLError as exc:
+            raise AssertionError(f"GET /jobs/{job_id}/image failed after 60s: {exc}") from exc
+        if body[:8] != b"\x89PNG\r\n\x1a\n":
+            raise AssertionError(f"GET /jobs/{job_id}/image did not return a PNG")
+        return body
 
     started = time.time()
     health = request("GET", "/health")
@@ -148,7 +193,8 @@ def run_live(base: str) -> None:
     first = _wait(read, request("POST", "/jobs", payload)["id"])
     assert first["status"] == "done", first
     draw_s = time.time() - draw_started
-    png_a = _png(first)
+    assert "image_base64" not in first
+    png_a = png(first["id"])
     parsed = parse_parameters(read_parameters(png_a))
     assert parsed["seed"] == 12345 and parsed["sampler"] == "Euler a" and parsed["cfg"] == 5.5
     assert QUALITY in parsed["positive"] and parsed["negative"] == NEGATIVE
@@ -162,18 +208,20 @@ def run_live(base: str) -> None:
     else:
         second = _wait(read, request("POST", "/jobs", payload)["id"])
         assert second["status"] == "done", second
-        distance = hash_distance(png_a, _png(second))
+        distance = hash_distance(png_a, png(second["id"]))
         print("rerun distance", distance)
         assert distance <= PHASH_MAX, distance
     if MOMO_VERSION_ID:
-        lora = {"name": "Momo", "filename": "momo.safetensors", "weight": MOMO_WEIGHT, "triggers": MOMO_TRIGGERS, "versionId": int(MOMO_VERSION_ID), "sha256": MOMO_SHA256}
-        run_b = _wait(read, request("POST", "/jobs", {**payload, "loras": [lora]})["id"])
+        run_b = _wait(read, request("POST", "/jobs", {**payload, "loras": [_momo_lora()]})["id"])
         assert run_b["status"] == "done", run_b
         assert MOMO_TRIGGERS in run_b["parameters"]
     else:
-        print("Run B skipped: set MOMO_LORA_VERSION_ID. The old catalog has no real Momo id.")
+        print("Run B skipped: MOMO_LORA_VERSION_ID is empty.")
     long = request("POST", "/jobs", {**payload, "steps": 60, "seed": 7})
+    progress_deadline = time.time() + 180
     while read(long["id"]).get("step", 0) < 5:
+        if time.time() > progress_deadline:
+            raise AssertionError(f"job {long['id']} never reached step 5; last view had no moving progress")
         time.sleep(0.5)
     t0 = time.time()
     request("POST", f"/jobs/{long['id']}/cancel")

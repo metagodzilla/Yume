@@ -25,4 +25,6 @@ Pass if ALL:
 The thresholds in 3 and 4 are starting values, not measured; tune them after the first real runs.
 
 ## Momo LoRA (run B)
-The old server catalog (`server/yume_server/catalog.py` on `main`) does not list a Momo LoRA. The only Momo versionId in the old server is the test fixture `7701` in `server/tests/test_api.py`, which is not a Civitai model record and has no SHA-256. Run B therefore stays unset until `MOMO_LORA_VERSION_ID` (and optional `MOMO_LORA_SHA256`, `MOMO_LORA_TRIGGERS`) is provided. Smoke skips run B with that note when the id is missing.
+Civitai model 2049080, versionId 2319045 (Illustrious). File `momo-koigasaki-manga-illustriousxl-lora-nochekaiser.safetensors`. SHA-256 `2646676879EC125B9C9B335196B62DCE9052CFDB29408F94B0E310C0F594F1A1`. Trigger `momo koigasaki`. Weight 0.8. These are the defaults for `MOMO_LORA_VERSION_ID`, `MOMO_LORA_SHA256`, and `MOMO_LORA_TRIGGERS`.
+
+Momo is 16 in the main story. The server marks her `minor`. A request that uses this LoRA, her version id, or her trigger and also asks for sexual or nude content is refused before it is queued. The same `minor` flag can be set on a later character.

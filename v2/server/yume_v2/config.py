@@ -32,11 +32,13 @@ MEAN_MIN = float(os.environ.get("YUME_MEAN_MIN", "20"))
 MEAN_MAX = float(os.environ.get("YUME_MEAN_MAX", "235"))
 STD_MIN = float(os.environ.get("YUME_STD_MIN", "15"))
 
-# The old catalog does not contain a real Momo LoRA. See v2/spec/SPEC.md.
-MOMO_VERSION_ID = os.environ.get("MOMO_LORA_VERSION_ID", "").strip()
-MOMO_SHA256 = os.environ.get("MOMO_LORA_SHA256", "").strip()
-MOMO_TRIGGERS = os.environ.get("MOMO_LORA_TRIGGERS", "momo").strip()
+# Momo Koigasaki, Illustrious LoRA. Civitai model 2049080. She is 16, so safety.py blocks sexual use.
+MOMO_VERSION_ID = os.environ.get("MOMO_LORA_VERSION_ID", "2319045").strip()
+MOMO_SHA256 = os.environ.get("MOMO_LORA_SHA256", "2646676879EC125B9C9B335196B62DCE9052CFDB29408F94B0E310C0F594F1A1").strip()
+MOMO_FILENAME = "momo-koigasaki-manga-illustriousxl-lora-nochekaiser.safetensors"
+MOMO_TRIGGERS = os.environ.get("MOMO_LORA_TRIGGERS", "momo koigasaki").strip()
 MOMO_WEIGHT = 0.8
+MOMO_MINOR = True
 
 
 def spec_dir() -> Path:

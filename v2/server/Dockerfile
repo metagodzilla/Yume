@@ -1,5 +1,5 @@
 # Seeyee Anime Studio conductor + pinned ComfyUI.
-# Build from v2/:  docker build -f server/Dockerfile -t ghcr.io/metagodzilla/yume-server:v2-m0.1 .
+# Build from v2/:  docker build -f server/Dockerfile -t ghcr.io/metagodzilla/yume-server:v2-m0.2 .
 FROM python:3.11-slim-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*

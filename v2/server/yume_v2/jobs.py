@@ -13,6 +13,7 @@ from yume_v2.engine import Cancelled, Engine
 from yume_v2.metadata import parameters_text
 from yume_v2.models import ModelCache, wai_record
 from yume_v2.prompts import assemble_positive, check_lora_count, negative_text
+from yume_v2.safety import refuse_minor_sexual
 from yume_v2.workflow import build_workflow
 
 
@@ -31,6 +32,7 @@ class JobService:
     def submit(self, body: dict[str, Any]) -> dict[str, Any]:
         loras = list(body.get("loras") or [])
         check_lora_count(len(loras))
+        refuse_minor_sexual(body)
         seed = int(body.get("seed") if body.get("seed") is not None else -1)
         if seed < 0:
             seed = secrets.randbelow(2**31 - 1)
@@ -82,11 +84,6 @@ class JobService:
             eta = None
             if job["status"] == "running" and job["seconds_per_step"]:
                 eta = int(job["seconds_per_step"] * max(0, job["steps"] - job["step"]))
-            image = None
-            if job["image"]:
-                import base64
-
-                image = base64.b64encode(job["image"]).decode("ascii")
             return {
                 "id": job["id"],
                 "status": job["status"],
@@ -97,25 +94,41 @@ class JobService:
                 "error": job["error"],
                 "eta_seconds": eta,
                 "parameters": job["parameters"],
-                "image_base64": image,
                 "width": job["width"],
                 "height": job["height"],
             }
 
+    def image(self, job_id: str) -> bytes:
+        with self._lock:
+            job = self.jobs.get(job_id)
+            if not job:
+                raise KeyError(job_id)
+            if job["status"] != "done" or not job["image"]:
+                raise LookupError(job["status"])
+            return job["image"]
+
     def cancel(self, job_id: str) -> dict[str, Any]:
+        detail = None
+        interrupt = False
         with self._lock:
             job = self.jobs.get(job_id)
             if not job:
                 raise KeyError(job_id)
             if job["status"] in {"done", "failed", "cancelled"}:
-                return self.view(job_id)
-            self._cancel[job_id].set()
-            if job["status"] == "queued":
-                job["status"] = "cancelled"
-                self._queue = [item for item in self._queue if item != job_id]
+                detail = f"The job is already {job['status']}."
             else:
-                self.engine.interrupt()
-        return self.view(job_id)
+                self._cancel[job_id].set()
+                if job["status"] == "queued":
+                    job["status"] = "cancelled"
+                    self._queue = [item for item in self._queue if item != job_id]
+                else:
+                    interrupt = True
+        if interrupt:
+            self.engine.interrupt()
+        state = self.view(job_id)
+        if detail:
+            state["detail"] = detail
+        return state
 
     def _loop(self) -> None:
         while True:
