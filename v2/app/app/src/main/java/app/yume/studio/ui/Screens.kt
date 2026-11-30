@@ -98,6 +98,7 @@ fun SeeyeeApp(model: StudioModel = viewModel()) {
 
 @Composable
 private fun CreateScreen(model: StudioModel, onQueued: () -> Unit) {
+    val tick = model.revision
     LaunchedEffect(model.serverUrl) { if (model.serverUrl.isNotBlank()) model.refreshHealth() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Seeyee Anime Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -111,7 +112,7 @@ private fun CreateScreen(model: StudioModel, onQueued: () -> Unit) {
         Field("Extra", model.extra) { model.extra = it }
         Disclosure("Quality", model.quality) { model.quality = it }
         Disclosure("Negative", model.negative) { model.negative = it }
-        Text("LoRAs ${model.loras.size}/10", color = Faint)
+        Text("LoRAs ${model.loras.size}/10", color = if (tick >= 0) Faint else Faint)
         model.loras.forEachIndexed { index, card ->
             Column(Modifier.fillMaxWidth().background(NavyCard, RoundedCornerShape(16.dp)).padding(12.dp)) {
                 Field("LoRA file", card.name) { card.name = it; model.revision += 1 }

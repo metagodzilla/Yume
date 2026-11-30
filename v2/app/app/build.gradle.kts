@@ -4,8 +4,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-import java.util.Properties
-
 fun prop(name: String): String? {
     val fromEnv = System.getenv(name)?.takeIf { it.isNotBlank() }
     if (fromEnv != null) return fromEnv
