@@ -22,6 +22,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 ENV CC=gcc \
     CXX=g++
 
+# Importing comfy_kitchen always loads its Triton backend. That decorates kernels
+# at import time, and Triton then looks up a GPU driver. With a driver (Salad) it
+# compiles cuda_utils and needs gcc. With no driver (this CI's --cpu run) Triton
+# raises "0 active drivers" and the process dies before the server listens.
+# Treat that as "Triton unavailable" so ComfyUI still boots. On a GPU the compile
+# still runs, so the compiler above stays required.
+RUN python - <<'PY'
+from pathlib import Path
+path = Path("/usr/local/lib/python3.11/site-packages/comfy_kitchen/backends/triton/__init__.py")
+text = path.read_text()
+old = """except ImportError as e:\n    _TRITON_AVAILABLE = False\n    _TRITON_ERROR = f\"ImportError: {e!s}\""""
+new = """except Exception as e:\n    _TRITON_AVAILABLE = False\n    _TRITON_ERROR = f\"{type(e).__name__}: {e!s}\""""
+if old not in text:
+    raise SystemExit("comfy_kitchen triton import guard changed; update the patch")
+path.write_text(text.replace(old, new, 1))
+PY
+
 WORKDIR /app
 COPY server/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt

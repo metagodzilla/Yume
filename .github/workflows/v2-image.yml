@@ -39,9 +39,20 @@ jobs:
       - name: ComfyUI must import and listen on CPU
         run: |
           set -eu
+          image=ghcr.io/metagodzilla/yume-server:v2-m0.1
+          docker run --rm --entrypoint python "$image" -c 'import os, tempfile
+from triton.runtime.build import _build
+cc = os.environ.get("CC")
+if cc != "gcc":
+    raise SystemExit("CC must be gcc, got %r" % (cc,))
+with tempfile.TemporaryDirectory() as d:
+    src = os.path.join(d, "cuda_utils.c")
+    open(src, "w").write("int yume_cuda_utils_probe(void){return 1;}\n")
+    so = _build("cuda_utils", src, d, [], [], [])
+print("cuda_utils compiled", so)'
           docker rm -f comfy-cpu >/dev/null 2>&1 || true
           docker run -d --name comfy-cpu --entrypoint python \
-            ghcr.io/metagodzilla/yume-server:v2-m0.1 \
+            "$image" \
             /opt/ComfyUI/main.py --cpu --listen 127.0.0.1 --port 8188 --disable-auto-launch
           for _ in $(seq 1 36); do
             if ! docker ps --format '{{.Names}}' | grep -q '^comfy-cpu$'; then
