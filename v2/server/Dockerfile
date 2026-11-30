@@ -1,0 +1,35 @@
+# Seeyee Anime Studio conductor + pinned ComfyUI.
+# Build from v2/:  docker build -f server/Dockerfile -t ghcr.io/metagodzilla/yume-server:v2-m0 .
+FROM python:3.11-slim-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+
+# CUDA 12.8 wheels so the same image can run on Blackwell (RTX 5070 Ti) and on Salad.
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128
+
+ARG COMFY_COMMIT=a277b5bf213e8a44fa34817b7770b54f86ef4cea
+RUN git init /opt/ComfyUI \
+    && git -C /opt/ComfyUI remote add origin https://github.com/comfyanonymous/ComfyUI.git \
+    && git -C /opt/ComfyUI fetch --depth 1 origin ${COMFY_COMMIT} \
+    && git -C /opt/ComfyUI checkout FETCH_HEAD \
+    && pip install --no-cache-dir -r /opt/ComfyUI/requirements.txt \
+    && pip install --no-cache-dir --force-reinstall torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128
+
+WORKDIR /app
+COPY server/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+COPY server/yume_v2 /app/yume_v2
+COPY spec /app/spec
+COPY server/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+ENV YUME_SPEC_DIR=/app/spec \
+    YUME_MODEL_DIR=/models \
+    COMFY_URL=http://127.0.0.1:8188 \
+    COMFY_HOME=/opt/ComfyUI \
+    PYTHONUNBUFFERED=1 \
+    PORT=8080
+EXPOSE 8080
+VOLUME ["/models"]
+ENTRYPOINT ["/entrypoint.sh"]
