@@ -1,0 +1,26 @@
+name: v2 tests
+
+on:
+  push:
+    paths:
+      - "v2/**"
+      - ".github/workflows/v2-ci.yml"
+  pull_request:
+    paths:
+      - "v2/**"
+      - ".github/workflows/v2-ci.yml"
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install and test
+        working-directory: v2/server
+        run: |
+          pip install -r requirements-dev.txt
+          python -m pytest -q
+          python tests/smoke.py
